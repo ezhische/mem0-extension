@@ -694,6 +694,9 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === "MEM0_SHOW_TOAST") {
       showToast(msg.message, Boolean(msg.isError));
+    } else if (msg?.type === "MEM0_URL_CHANGED") {
+      setTimeout(() => void refreshBarVisibility(), 250);
+      setTimeout(() => void refreshBarVisibility(), 1000);
     } else if (msg?.type === "MEM0_COMMAND") {
       if (msg.command === "pull-memory") {
         void openContextModal();
@@ -713,18 +716,16 @@
   });
 
   if (Adapter.detectSite() === "google-ai") {
-    window.addEventListener("popstate", () => void refreshBarVisibility());
-    window.addEventListener("hashchange", () => void refreshBarVisibility());
+    const scheduleRefresh = () => {
+      setTimeout(() => void refreshBarVisibility(), 300);
+      setTimeout(() => void refreshBarVisibility(), 1000);
+      setTimeout(() => void refreshBarVisibility(), 2000);
+    };
+    window.addEventListener("popstate", scheduleRefresh);
+    window.addEventListener("hashchange", scheduleRefresh);
+    window.addEventListener("focus", () => void refreshBarVisibility());
     // Detect SPA transitions between normal Google Search and AI Mode (udm=50).
-    let lastHref = window.location.href;
-    document.addEventListener("click", () => {
-      setTimeout(() => {
-        if (window.location.href !== lastHref) {
-          lastHref = window.location.href;
-          void refreshBarVisibility();
-        }
-      }, 300);
-    });
+    document.addEventListener("click", scheduleRefresh);
   }
 
   void refreshBarVisibility();

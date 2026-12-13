@@ -2,19 +2,47 @@
 (function (root) {
   function isGoogleHost() {
     const host = window.location.hostname.toLowerCase();
-    return host === "google.com" || host.endsWith(".google.com") || host === "google.ru" || host.endsWith(".google.ru");
+    return /(^|\.)google\.(com|ru|kz|de|co\.uk)$/.test(host);
+  }
+
+  function hasBottomGoogleTextarea() {
+    const minTop = (window.innerHeight || 800) * 0.45;
+    const nodes = document.querySelectorAll('textarea, div[contenteditable="true"][role="textbox"]');
+    for (const el of nodes) {
+      if (el.closest && el.closest("#mem0-extension-root")) continue;
+      if (!isVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width >= 150 && rect.top >= minTop) return true;
+    }
+    return false;
+  }
+
+  function hasActiveGoogleAiTab() {
+    const activeTabs = document.querySelectorAll('[role="tab"][aria-selected="true"], a[aria-current="page"], [aria-current="page"]');
+    for (const tab of activeTabs) {
+      const label = (tab.textContent || "").trim().toLowerCase();
+      if (label === "ai mode" || label === "режим ии" || label.includes("режим ии") || label.includes("ai mode")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function isGoogleAiModeActive() {
     if (!isGoogleHost()) return false;
+    const href = window.location.href;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("udm") === "50") return true;
+    if (params.get("udm") === "50" || href.includes("udm=50")) return true;
     if (window.location.pathname.startsWith("/aimode")) return true;
-    return Boolean(
+    if (hasActiveGoogleAiTab()) return true;
+    if (
       document.querySelector(
-        'textarea.FGQVEf, div[data-sge-input] textarea, [data-aim-turn], textarea[aria-label*="Ask follow-up"], textarea[aria-label*="Спросите"], textarea[aria-label*="Задайте"]',
-      ),
-    );
+        'textarea.FGQVEf, div[data-sge-input] textarea, [data-aim-turn], [data-tr-id], textarea[aria-label*="Ask"], textarea[aria-label*="Спрос"], textarea[aria-label*="Зада"], textarea[placeholder*="Ask"], textarea[placeholder*="Спрос"], textarea[placeholder*="Зада"]',
+      )
+    ) {
+      return true;
+    }
+    return hasBottomGoogleTextarea();
   }
 
   function detectSite() {
@@ -87,13 +115,16 @@
     ],
     "google-ai": [
       "textarea.FGQVEf",
-      'textarea[aria-label*="Ask follow-up"]',
-      'textarea[aria-label*="Ask anything"]',
-      'textarea[aria-label*="Спросите"]',
-      'textarea[aria-label*="Задайте"]',
+      'textarea[aria-label*="Ask"]',
+      'textarea[aria-label*="Спрос"]',
+      'textarea[aria-label*="Зада"]',
+      'textarea[placeholder*="Ask"]',
+      'textarea[placeholder*="Спрос"]',
+      'textarea[placeholder*="Зада"]',
       "div[data-sge-input] textarea",
       '[role="main"] textarea',
-      'textarea[name="q"]',
+      'div[contenteditable="true"][role="textbox"]',
+      "textarea",
       'input[name="q"]',
     ],
     generic: [
@@ -198,10 +229,12 @@
       for (const sel of selectors) {
         const nodes = document.querySelectorAll(sel);
         for (const el of nodes) {
+          if (el.closest && el.closest("#mem0-extension-root")) continue;
           if (!isVisible(el)) continue;
-          const top = el.getBoundingClientRect().top;
-          if (top >= bestTop) {
-            bestTop = top;
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 120) continue;
+          if (rect.top >= bestTop) {
+            bestTop = rect.top;
             best = el;
           }
         }

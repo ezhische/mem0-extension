@@ -144,6 +144,11 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
 });
 
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (!changeInfo.url) return;
+  chrome.tabs.sendMessage(tabId, { type: "MEM0_URL_CHANGED", url: changeInfo.url }).catch(() => {});
+});
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     switch (message?.type) {
