@@ -23,7 +23,18 @@
   }
 
   const SHADOW_CSS = `
-    :host { all: initial; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    :host {
+      all: initial;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      overflow: visible;
+      z-index: 2147483646;
+      contain: layout style;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
     * { box-sizing: border-box; }
     .bar {
       position: fixed;
@@ -239,11 +250,10 @@
       border: 1px solid #374151;
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
       font-size: 12px;
-      opacity: 0;
+      display: none;
       pointer-events: none;
-      transition: opacity 0.2s;
     }
-    .toast.show { opacity: 1; }
+    .toast.show { display: block; }
     .toast.err { border-color: #dc2626; color: #fecaca; }
   `;
 
@@ -315,14 +325,13 @@
     <div id="toast" class="toast"></div>
   `;
 
-  document.documentElement.appendChild(host);
+  (document.body || document.documentElement).appendChild(host);
 
   const $ = (id) => shadow.getElementById(id);
   let cachedCategories = [];
   let ctxItems = [];
   let ctxSelectedIds = new Set();
   let reviewItems = [];
-  let lastDetectedSignature = "";
 
   function showToast(msg, isError = false) {
     const el = $("toast");
@@ -354,34 +363,36 @@
     return cachedCategories;
   }
 
-  // Draggable bar
+  // Draggable bar (listeners attached only while actively dragging)
   (() => {
     const handle = $("drag-handle");
     const bar = $("bar");
-    let dragging = false;
     let startX = 0;
     let startY = 0;
     let origRight = 18;
     let origBottom = 84;
 
+    function onMove(e) {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      bar.style.right = `${Math.max(8, Math.min(window.innerWidth - 120, origRight - dx))}px`;
+      bar.style.bottom = `${Math.max(8, Math.min(window.innerHeight - 60, origBottom - dy))}px`;
+    }
+
+    function onUp() {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    }
+
     handle.addEventListener("mousedown", (e) => {
-      dragging = true;
       startX = e.clientX;
       startY = e.clientY;
       const rect = bar.getBoundingClientRect();
       origRight = window.innerWidth - rect.right;
       origBottom = window.innerHeight - rect.bottom;
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
       e.preventDefault();
-    });
-    window.addEventListener("mousemove", (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      bar.style.right = `${Math.max(8, Math.min(window.innerWidth - 120, origRight - dx))}px`;
-      bar.style.bottom = `${Math.max(8, Math.min(window.innerHeight - 60, origBottom - dy))}px`;
-    });
-    window.addEventListener("mouseup", () => {
-      dragging = false;
     });
   })();
 
@@ -670,9 +681,6 @@
         showToast(`Сохранено: ${res.savedCount}, ошибок: ${res.errors.length}`, true);
       } else {
         showToast(`Сохранено в Mem0: ${res.savedCount}`);
-        lastDetectedSignature = "";
-        $("btn-review").classList.remove("highlight");
-        $("btn-review").textContent = "Из ответа";
       }
     } catch (err) {
       showToast(`Ошибка сохранения: ${err.message}`, true);
@@ -680,65 +688,6 @@
       saveBtn.disabled = false;
       saveBtn.textContent = "Сохранить выбранные";
     }
-  });
-
-  // --- Watch DOM for mem0_facts JSON in assistant responses (throttled, zero polling loop) ---
-  let scanTimer = null;
-  let pendingScan = false;
-
-  function runFactsScan() {
-    if (document.hidden) return;
-    if (Adapter.isGenerating && Adapter.isGenerating()) {
-      pendingScan = true;
-      return;
-    }
-    const detected = Adapter.findDetectedFactsOnPage();
-    const btn = $("btn-review");
-    if (detected && detected.items.length > 0) {
-      const sig = JSON.stringify(detected.items.map((i) => i.fact));
-      if (btn.textContent !== `Сохранить (${detected.items.length})`) {
-        btn.textContent = `Сохранить (${detected.items.length})`;
-      }
-      if (sig !== lastDetectedSignature) {
-        lastDetectedSignature = sig;
-        btn.classList.add("highlight");
-      }
-    } else {
-      btn.classList.remove("highlight");
-      if (btn.textContent !== "Из ответа") {
-        btn.textContent = "Из ответа";
-      }
-    }
-  }
-
-  function scheduleFactsScan() {
-    if (document.hidden) return;
-    if (scanTimer !== null) {
-      pendingScan = true;
-      return;
-    }
-    pendingScan = false;
-    scanTimer = setTimeout(() => {
-      scanTimer = null;
-      runFactsScan();
-      if (pendingScan && !(Adapter.isGenerating && Adapter.isGenerating())) {
-        pendingScan = false;
-        scheduleFactsScan();
-      }
-    }, 1200);
-  }
-
-  const observer = new MutationObserver(() => {
-    if (!document.hidden && scanTimer === null) {
-      scheduleFactsScan();
-    } else if (!document.hidden) {
-      pendingScan = true;
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) scheduleFactsScan();
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
@@ -763,5 +712,4 @@
   });
 
   void refreshBarVisibility();
-  scheduleFactsScan();
 })();
