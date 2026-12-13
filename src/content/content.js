@@ -25,14 +25,7 @@
   const SHADOW_CSS = `
     :host {
       all: initial;
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 0;
-      height: 0;
-      overflow: visible;
-      z-index: 2147483646;
-      contain: layout style;
+      display: block;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; }
