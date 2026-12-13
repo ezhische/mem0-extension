@@ -194,8 +194,6 @@
       'div[data-subtree="aimc"]',
       '[data-aim-turn]:not([data-aim-turn-role="user"])',
       "[data-tr-id]",
-      '[role="main"] [data-md]',
-      '#rcnt [data-md]',
       '[role="main"]',
       "#rcnt",
     ],
@@ -340,11 +338,16 @@
       const afterHeader = text.slice(catIdx + catHeader.length);
       const lines = afterHeader.split("\n");
       let i = 0;
-      // Skip blank lines and the `- Category: description` lines belonging to our prompt.
+      // Skip blank lines and `- Category: desc` or `<ul><li>` rendered category lines belonging to our prompt.
       while (i < lines.length) {
         const trimmed = lines[i].trim();
-        const isMem0Bullet = /^[-*•]\s+\*{0,2}\[?MEM0\]?\*{0,2}(?::|\s+\[)/i.test(trimmed);
-        if (trimmed === "" || (trimmed.startsWith("- ") && !isMem0Bullet)) {
+        const isMem0Line = /^(?:[-*•]\s*)?\*{0,2}\[?MEM0\]?\*{0,2}(?::|\s+\[)/i.test(trimmed);
+        if (isMem0Line) break;
+        const looksLikePromptCatLine =
+          trimmed === "" ||
+          trimmed.startsWith("- ") ||
+          /^[A-Za-zА-Яа-я0-9 &/_-]{2,40}:\s+\S/.test(trimmed);
+        if (looksLikePromptCatLine) {
           i++;
         } else {
           break;
@@ -539,39 +542,36 @@
     return results;
   }
 
-  let lastCheckedNode = null;
-  let lastCheckedLen = -1;
-  let lastCheckedResult = null;
+  function extractItemsFromText(raw) {
+    const cleaned = stripMetaPromptFromText(raw);
+    const hasPlain = cleaned.toUpperCase().includes("MEM0");
+    const hasJson = cleaned.includes("mem0_facts");
+    if (!hasPlain && !hasJson) return [];
+    const items = hasPlain ? parseMem0PlainLines(cleaned) : [];
+    return items.length > 0 ? items : (hasJson ? parseMem0FactsJson(cleaned) : []);
+  }
 
   function findDetectedFactsOnPage() {
     const msgs = getAssistantMessages();
-    if (msgs.length === 0) return null;
-
-    const latest = msgs[msgs.length - 1];
-    const latestText = latest.textContent || "";
-    if (latest === lastCheckedNode && latestText.length === lastCheckedLen) {
-      return lastCheckedResult;
-    }
-
-    let found = null;
-    for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2); i--) {
-      const raw = stripMetaPromptFromText(msgs[i].innerText || msgs[i].textContent || "");
-      const hasPlain = raw.toUpperCase().includes("MEM0");
-      const hasJson = raw.includes("mem0_facts");
-      if (!hasPlain && !hasJson) continue;
-
-      const items = hasPlain ? parseMem0PlainLines(raw) : [];
-      const finalItems = items.length > 0 ? items : (hasJson ? parseMem0FactsJson(raw) : []);
-      if (finalItems.length > 0) {
-        found = { items: finalItems, rawText: raw, fromMarker: true };
-        break;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const raw = msgs[i].innerText || msgs[i].textContent || "";
+      const items = extractItemsFromText(raw);
+      if (items.length > 0) {
+        return { items, rawText: stripMetaPromptFromText(raw), fromMarker: true };
       }
     }
 
-    lastCheckedNode = latest;
-    lastCheckedLen = latestText.length;
-    lastCheckedResult = found;
-    return found;
+    if (detectSite() === "google-ai") {
+      const mainContainer = document.querySelector('[role="main"], #rcnt');
+      if (mainContainer) {
+        const raw = mainContainer.innerText || mainContainer.textContent || "";
+        const items = extractItemsFromText(raw);
+        if (items.length > 0) {
+          return { items, rawText: stripMetaPromptFromText(raw), fromMarker: true };
+        }
+      }
+    }
+    return null;
   }
 
   root.Mem0SiteAdapter = {
