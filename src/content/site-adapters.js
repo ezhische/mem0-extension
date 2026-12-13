@@ -2,7 +2,7 @@
 (function (root) {
   function isGoogleHost() {
     const host = window.location.hostname.toLowerCase();
-    return /(^|\.)google\.(com|ru|kz|de|co\.uk)$/.test(host);
+    return /^([a-z0-9-]+\.)?google\.[a-z.]{2,}$/.test(host) && host !== "gemini.google.com";
   }
 
   function hasBottomGoogleTextarea() {
@@ -291,7 +291,7 @@
       // Fall through to DOM assignment below.
     }
 
-    el.innerHTML = "";
+    el.replaceChildren();
     const lines = String(text).split("\n");
     for (const line of lines) {
       const p = document.createElement("p");

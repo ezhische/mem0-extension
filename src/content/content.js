@@ -257,73 +257,129 @@
     .toast.err { border-color: #dc2626; color: #fecaca; }
   `;
 
+  function h(tag, attrs = null, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [key, val] of Object.entries(attrs)) {
+        if (val === undefined || val === null || val === false) continue;
+        if (key === "className") node.className = val;
+        else if (key === "style") node.setAttribute("style", val);
+        else if (key === "disabled") node.disabled = Boolean(val);
+        else node.setAttribute(key, String(val));
+      }
+    }
+    for (const child of children) {
+      if (child === undefined || child === null || child === false) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  function setMutedMessage(container, text) {
+    container.replaceChildren(h("div", { className: "muted" }, text));
+  }
+
   const host = document.createElement("div");
   host.id = "mem0-extension-root";
   const shadow = host.attachShadow({ mode: "open" });
-  shadow.innerHTML = `
-    <style>${SHADOW_CSS}</style>
-    <div id="bar" class="bar">
-      <div id="drag-handle" class="logo-btn" title="Drag Mem0 bar">
-        <span class="logo-dot"></span>
-        <span>Mem0</span>
-      </div>
-      <button id="btn-context" class="pill-btn" type="button" title="Search Mem0 and insert context (Alt+M)">Контекст</button>
-      <button id="btn-extract" class="pill-btn accent" type="button" title="Insert prompt asking chat to extract facts (Alt+Shift+M)">Собрать факты</button>
-      <button id="btn-review" class="pill-btn" type="button" title="Read latest response and save facts to Mem0">Из ответа</button>
-    </div>
 
-    <div id="context-backdrop" class="backdrop">
-      <div class="modal">
-        <div class="modal-header">
-          <span class="modal-title">Контекст из Mem0</span>
-          <button id="context-close" class="close-btn" type="button">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div class="search-row">
-            <input id="ctx-query" type="text" placeholder="Поисковый запрос по памяти..." />
-            <select id="ctx-category"><option value="">All categories</option></select>
-            <button id="ctx-search-btn" class="btn primary" type="button">Найти</button>
-          </div>
-          <div id="ctx-results" class="muted">Введите запрос и нажмите «Найти».</div>
-        </div>
-        <div class="modal-footer">
-          <span id="ctx-count" class="muted">Выбрано: 0</span>
-          <div style="display:flex;gap:8px;">
-            <button id="ctx-cancel" class="btn" type="button">Отмена</button>
-            <button id="ctx-insert" class="btn primary" type="button" disabled>Вставить в чат</button>
-          </div>
-        </div>
-      </div>
-    </div>
+  const styleEl = document.createElement("style");
+  styleEl.textContent = SHADOW_CSS;
 
-    <div id="review-backdrop" class="backdrop">
-      <div class="modal">
-        <div class="modal-header">
-          <span class="modal-title">Сохранить факты в Mem0</span>
-          <button id="review-close" class="close-btn" type="button">&times;</button>
-        </div>
-        <div class="modal-body">
-          <div id="review-hint" class="muted"></div>
-          <div id="review-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-          <div>
-            <button id="review-add-empty" class="btn" type="button">+ Добавить факт вручную</button>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <label class="switch-label" title="Когда включено, сервер прогонит факты через DeepSeek для дедупликации со старой памятью">
-            <input id="review-infer" type="checkbox" />
-            <span>Дедупликация на сервере (infer)</span>
-          </label>
-          <div style="display:flex;gap:8px;">
-            <button id="review-cancel" class="btn" type="button">Закрыть</button>
-            <button id="review-save" class="btn primary" type="button">Сохранить выбранные</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div id="toast" class="toast"></div>
-  `;
+  shadow.append(
+    styleEl,
+    h(
+      "div",
+      { id: "bar", className: "bar" },
+      h(
+        "div",
+        { id: "drag-handle", className: "logo-btn", title: "Drag Mem0 bar" },
+        h("span", { className: "logo-dot" }),
+        h("span", null, "Mem0"),
+      ),
+      h("button", { id: "btn-context", className: "pill-btn", type: "button", title: "Search Mem0 and insert context (Alt+M)" }, "Контекст"),
+      h("button", { id: "btn-extract", className: "pill-btn accent", type: "button", title: "Insert prompt asking chat to extract facts (Alt+Shift+M)" }, "Собрать факты"),
+      h("button", { id: "btn-review", className: "pill-btn", type: "button", title: "Read latest response and save facts to Mem0" }, "Из ответа"),
+    ),
+    h(
+      "div",
+      { id: "context-backdrop", className: "backdrop" },
+      h(
+        "div",
+        { className: "modal" },
+        h(
+          "div",
+          { className: "modal-header" },
+          h("span", { className: "modal-title" }, "Контекст из Mem0"),
+          h("button", { id: "context-close", className: "close-btn", type: "button" }, "×"),
+        ),
+        h(
+          "div",
+          { className: "modal-body" },
+          h(
+            "div",
+            { className: "search-row" },
+            h("input", { id: "ctx-query", type: "text", placeholder: "Поисковый запрос по памяти..." }),
+            h("select", { id: "ctx-category" }, h("option", { value: "" }, "All categories")),
+            h("button", { id: "ctx-search-btn", className: "btn primary", type: "button" }, "Найти"),
+          ),
+          h("div", { id: "ctx-results", className: "muted" }, "Введите запрос и нажмите «Найти»."),
+        ),
+        h(
+          "div",
+          { className: "modal-footer" },
+          h("span", { id: "ctx-count", className: "muted" }, "Выбрано: 0"),
+          h(
+            "div",
+            { style: "display:flex;gap:8px;" },
+            h("button", { id: "ctx-cancel", className: "btn", type: "button" }, "Отмена"),
+            h("button", { id: "ctx-insert", className: "btn primary", type: "button", disabled: true }, "Вставить в чат"),
+          ),
+        ),
+      ),
+    ),
+    h(
+      "div",
+      { id: "review-backdrop", className: "backdrop" },
+      h(
+        "div",
+        { className: "modal" },
+        h(
+          "div",
+          { className: "modal-header" },
+          h("span", { className: "modal-title" }, "Сохранить факты в Mem0"),
+          h("button", { id: "review-close", className: "close-btn", type: "button" }, "×"),
+        ),
+        h(
+          "div",
+          { className: "modal-body" },
+          h("div", { id: "review-hint", className: "muted" }),
+          h("div", { id: "review-list", style: "display:flex;flex-direction:column;gap:8px;" }),
+          h("div", null, h("button", { id: "review-add-empty", className: "btn", type: "button" }, "+ Добавить факт вручную")),
+        ),
+        h(
+          "div",
+          { className: "modal-footer" },
+          h(
+            "label",
+            {
+              className: "switch-label",
+              title: "Когда включено, сервер прогонит факты через DeepSeek для дедупликации со старой памятью",
+            },
+            h("input", { id: "review-infer", type: "checkbox" }),
+            h("span", null, "Дедупликация на сервере (infer)"),
+          ),
+          h(
+            "div",
+            { style: "display:flex;gap:8px;" },
+            h("button", { id: "review-cancel", className: "btn", type: "button" }, "Закрыть"),
+            h("button", { id: "review-save", className: "btn primary", type: "button" }, "Сохранить выбранные"),
+          ),
+        ),
+      ),
+    ),
+    h("div", { id: "toast", className: "toast" }),
+  );
 
   (document.body || document.documentElement).appendChild(host);
 
@@ -402,7 +458,7 @@
     const settings = await sendBg({ type: "MEM0_GET_SETTINGS" });
     const cats = await fetchCategoriesSafe();
     const sel = $("ctx-category");
-    sel.innerHTML = '<option value="">All categories</option>';
+    sel.replaceChildren(h("option", { value: "" }, "All categories"));
     for (const c of cats) {
       const opt = document.createElement("option");
       opt.value = c.name;
@@ -423,16 +479,16 @@
     if (draft) {
       void runContextSearch();
     } else {
-      $("ctx-results").innerHTML = '<div class="muted">Введите запрос и нажмите «Найти».</div>';
+      setMutedMessage($("ctx-results"), "Введите запрос и нажмите «Найти».");
       $("ctx-query").focus();
     }
   }
 
   function renderContextResults() {
     const container = $("ctx-results");
-    container.innerHTML = "";
+    container.replaceChildren();
     if (ctxItems.length === 0) {
-      container.innerHTML = '<div class="muted">Ничего не найдено.</div>';
+      setMutedMessage(container, "Ничего не найдено.");
       $("ctx-insert").disabled = true;
       $("ctx-count").textContent = "Выбрано: 0";
       return;
@@ -488,7 +544,7 @@
     const query = $("ctx-query").value.trim();
     const category = $("ctx-category").value;
     if (!query) return;
-    $("ctx-results").innerHTML = '<div class="muted">Поиск...</div>';
+    setMutedMessage($("ctx-results"), "Поиск...");
     try {
       const res = await sendBg({ type: "MEM0_SEARCH", query, category });
       ctxItems = res?.results || [];
@@ -499,8 +555,7 @@
       msgEl.className = "muted";
       msgEl.style.color = "#fca5a5";
       msgEl.textContent = err.message;
-      $("ctx-results").innerHTML = "";
-      $("ctx-results").appendChild(msgEl);
+      $("ctx-results").replaceChildren(msgEl);
     }
   }
 
@@ -561,9 +616,9 @@
   // --- Review & Save Extracted Facts Modal ---
   function renderReviewList() {
     const list = $("review-list");
-    list.innerHTML = "";
+    list.replaceChildren();
     if (reviewItems.length === 0) {
-      list.innerHTML = '<div class="muted">Факты не найдены. Вы можете добавить факт вручную.</div>';
+      setMutedMessage(list, "Факты не найдены. Вы можете добавить факт вручную.");
       return;
     }
 
