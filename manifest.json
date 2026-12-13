@@ -1,0 +1,64 @@
+{
+  "manifest_version": 3,
+  "name": "Mem0 Self-Hosted Assistant",
+  "version": "0.1.0",
+  "description": "Pull context and extract durable facts into your self-hosted Mem0 memory server from ChatGPT, Gemini, Qwen, and DeepSeek.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Mem0 Self-Hosted",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.qwen.ai/*",
+        "https://chat.deepseek.com/*"
+      ],
+      "js": [
+        "src/shared/defaults.js",
+        "src/content/site-adapters.js",
+        "src/content/prompt-builder.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "pull-memory": {
+      "suggested_key": {
+        "default": "Alt+M"
+      },
+      "description": "Open Mem0 context search on the active chat"
+    },
+    "extract-facts": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Insert fact-extraction prompt or review extracted facts"
+    }
+  }
+}
