@@ -214,6 +214,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("cfg-autosend").checked = Boolean(settings.autoSendPrompt);
   document.getElementById("cfg-infer").checked = Boolean(settings.defaultInfer);
   document.getElementById("cfg-bar").checked = Boolean(settings.showFloatingBar);
+  document.getElementById("cfg-google-always").checked = Boolean(settings.alwaysShowOnGoogle);
   document.getElementById("add-infer").checked = Boolean(settings.defaultInfer);
 
   document.getElementById("toggle-key").addEventListener("click", (e) => {
@@ -271,6 +272,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         autoSendPrompt: document.getElementById("cfg-autosend").checked,
         defaultInfer: document.getElementById("cfg-infer").checked,
         showFloatingBar: document.getElementById("cfg-bar").checked,
+        alwaysShowOnGoogle: document.getElementById("cfg-google-always").checked,
       },
     });
   }
@@ -307,5 +309,32 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  async function inspectActiveTab() {
+    const diagText = document.getElementById("diag-text");
+    const forceBtn = document.getElementById("force-show-tab");
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) {
+        diagText.textContent = "No active tab";
+        return;
+      }
+      const res = await chrome.tabs.sendMessage(tab.id, { type: "MEM0_PING" });
+      diagText.textContent = `Tab: ${res.site} · bar=${res.barHidden ? "hidden" : "shown"} · input=${res.hasInput ? "ok" : "none"}`;
+      if (res.barHidden) {
+        forceBtn.style.display = "inline-block";
+        forceBtn.onclick = async () => {
+          await chrome.tabs.sendMessage(tab.id, { type: "MEM0_FORCE_SHOW" });
+          await inspectActiveTab();
+        };
+      } else {
+        forceBtn.style.display = "none";
+      }
+    } catch {
+      diagText.textContent = "Tab: script not injected on this URL";
+      forceBtn.style.display = "none";
+    }
+  }
+
+  await inspectActiveTab();
   await refreshConnectionAndCategories(settings);
 });

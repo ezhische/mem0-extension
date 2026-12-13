@@ -388,6 +388,7 @@
   let ctxItems = [];
   let ctxSelectedIds = new Set();
   let reviewItems = [];
+  let forceShowOnTab = false;
 
   function showToast(msg, isError = false) {
     const el = $("toast");
@@ -402,10 +403,21 @@
   async function refreshBarVisibility() {
     try {
       const settings = await sendBg({ type: "MEM0_GET_SETTINGS" });
-      const active = Adapter.isSupportedPageActive ? Adapter.isSupportedPageActive() : true;
-      $("bar").classList.toggle("hidden", settings.showFloatingBar === false || !active);
+      const active =
+        forceShowOnTab ||
+        (Adapter.detectSite() === "google-ai" && settings.alwaysShowOnGoogle) ||
+        (Adapter.isSupportedPageActive ? Adapter.isSupportedPageActive() : true);
+      const shouldHide = settings.showFloatingBar === false || !active;
+      $("bar").classList.toggle("hidden", shouldHide);
+      console.debug("[Mem0] visibility:", {
+        site: Adapter.detectSite(),
+        active,
+        shouldHide,
+        url: window.location.href,
+      });
       return settings;
-    } catch {
+    } catch (err) {
+      console.debug("[Mem0] refreshBarVisibility error:", err);
       return null;
     }
   }
@@ -746,7 +758,25 @@
     }
   });
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "MEM0_PING") {
+      sendResponse({
+        ok: true,
+        site: Adapter.detectSite(),
+        active: Adapter.isSupportedPageActive ? Adapter.isSupportedPageActive() : true,
+        forceShowOnTab,
+        barHidden: $("bar").classList.contains("hidden"),
+        hasInput: Boolean(Adapter.findInput()),
+        url: window.location.href,
+      });
+      return false;
+    }
+    if (msg?.type === "MEM0_FORCE_SHOW") {
+      forceShowOnTab = true;
+      void refreshBarVisibility();
+      sendResponse({ ok: true });
+      return false;
+    }
     if (msg?.type === "MEM0_SHOW_TOAST") {
       showToast(msg.message, Boolean(msg.isError));
     } else if (msg?.type === "MEM0_URL_CHANGED") {

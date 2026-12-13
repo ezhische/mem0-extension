@@ -7,7 +7,7 @@
 
   function hasBottomGoogleTextarea() {
     const minTop = (window.innerHeight || 800) * 0.45;
-    const nodes = document.querySelectorAll('textarea, div[contenteditable="true"][role="textbox"]');
+    const nodes = document.querySelectorAll('textarea, div[contenteditable="true"], [role="textbox"]');
     for (const el of nodes) {
       if (el.closest && el.closest("#mem0-extension-root")) continue;
       if (!isVisible(el)) continue;
@@ -18,7 +18,9 @@
   }
 
   function hasActiveGoogleAiTab() {
-    const activeTabs = document.querySelectorAll('[role="tab"][aria-selected="true"], a[aria-current="page"], [aria-current="page"]');
+    const activeTabs = document.querySelectorAll(
+      '[role="tab"][aria-selected="true"], a[aria-current="page"], [aria-current="page"], [aria-selected="true"]',
+    );
     for (const tab of activeTabs) {
       const label = (tab.textContent || "").trim().toLowerCase();
       if (label === "ai mode" || label === "режим ии" || label.includes("режим ии") || label.includes("ai mode")) {
@@ -32,7 +34,7 @@
     if (!isGoogleHost()) return false;
     const href = window.location.href;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("udm") === "50" || href.includes("udm=50")) return true;
+    if (params.get("udm") === "50" || href.includes("udm=50") || params.has("aep")) return true;
     if (window.location.pathname.startsWith("/aimode")) return true;
     if (hasActiveGoogleAiTab()) return true;
     if (
@@ -124,6 +126,7 @@
       "div[data-sge-input] textarea",
       '[role="main"] textarea',
       'div[contenteditable="true"][role="textbox"]',
+      'div[contenteditable="true"]',
       "textarea",
       'input[name="q"]',
     ],

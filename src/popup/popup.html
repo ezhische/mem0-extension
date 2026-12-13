@@ -102,6 +102,10 @@
             <input id="cfg-bar" type="checkbox" />
             <span>Show floating Mem0 bar on supported chats</span>
           </label>
+          <label class="checkbox-row">
+            <input id="cfg-google-always" type="checkbox" />
+            <span>Always show Mem0 bar on all Google Search pages</span>
+          </label>
           <div class="row-between">
             <button type="button" id="test-conn" class="btn">Test Connection</button>
             <button type="submit" class="btn primary">Save Settings</button>
@@ -110,6 +114,11 @@
         </form>
       </section>
     </main>
+
+    <footer id="tab-diag" class="row-between" style="padding:8px 12px;border-top:1px solid var(--border);background:var(--bg-soft);">
+      <span id="diag-text" class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Checking active tab...</span>
+      <button type="button" id="force-show-tab" class="btn small" style="display:none;">Show bar</button>
+    </footer>
   </div>
 
   <script src="../shared/defaults.js"></script>

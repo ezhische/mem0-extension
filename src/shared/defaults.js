@@ -9,6 +9,7 @@
     defaultCategory: "",
     searchTopK: 8,
     showFloatingBar: true,
+    alwaysShowOnGoogle: false,
   };
 
   function normalizeApiUrl(url) {
