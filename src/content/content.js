@@ -145,7 +145,7 @@
       gap: 10px;
       flex-wrap: wrap;
     }
-    .search-row { display: flex; gap: 8px; }
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; }
     input[type="text"], select, textarea {
       background: #0d0f14;
       color: #f3f4f6;
@@ -314,6 +314,7 @@
             { className: "search-row" },
             h("input", { id: "ctx-query", type: "text", placeholder: "Поисковый запрос по памяти..." }),
             h("select", { id: "ctx-category" }, h("option", { value: "" }, "All categories")),
+            h("select", { id: "ctx-project" }, h("option", { value: "" }, "All projects")),
             h("button", { id: "ctx-search-btn", className: "btn primary", type: "button" }, "Найти"),
           ),
           h("div", { id: "ctx-results", className: "muted" }, "Введите запрос и нажмите «Найти»."),
@@ -347,6 +348,18 @@
           "div",
           { className: "modal-body" },
           h("div", { id: "review-hint", className: "muted" }),
+          h(
+            "div",
+            { className: "search-row", style: "align-items:center;" },
+            h("span", { className: "muted" }, "Проект:"),
+            h("input", {
+              id: "review-project",
+              type: "text",
+              list: "review-projects-list",
+              placeholder: "опционально, например mem0-selfhosted",
+            }),
+            h("datalist", { id: "review-projects-list" }),
+          ),
           h("div", { id: "review-list", style: "display:flex;flex-direction:column;gap:8px;" }),
           h("div", null, h("button", { id: "review-add-empty", className: "btn", type: "button" }, "+ Добавить факт вручную")),
         ),
@@ -378,6 +391,7 @@
 
   const $ = (id) => shadow.getElementById(id);
   let cachedCategories = [];
+  let cachedProjects = [];
   let ctxItems = [];
   let ctxSelectedIds = new Set();
   let reviewItems = [];
@@ -425,6 +439,16 @@
     return cachedCategories;
   }
 
+  async function fetchProjectsSafe() {
+    try {
+      const data = await sendBg({ type: "MEM0_GET_PROJECTS" });
+      cachedProjects = data?.projects || [];
+    } catch {
+      // Keep previous cachedProjects if offline or unavailable.
+    }
+    return cachedProjects;
+  }
+
   // Draggable bar (listeners attached only while actively dragging)
   (() => {
     const handle = $("drag-handle");
@@ -461,7 +485,7 @@
   // --- Context Search Modal ---
   async function openContextModal() {
     const settings = await sendBg({ type: "MEM0_GET_SETTINGS" });
-    const cats = await fetchCategoriesSafe();
+    const [cats, projs] = await Promise.all([fetchCategoriesSafe(), fetchProjectsSafe()]);
     const sel = $("ctx-category");
     sel.replaceChildren(h("option", { value: "" }, "All categories"));
     for (const c of cats) {
@@ -471,6 +495,17 @@
       sel.appendChild(opt);
     }
     sel.value = settings.defaultCategory || "";
+
+    const projSel = $("ctx-project");
+    projSel.replaceChildren(h("option", { value: "" }, "All projects"));
+    for (const p of projs) {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      opt.textContent = typeof p.count === "number" ? `${p.name} (${p.count})` : p.name;
+      projSel.appendChild(opt);
+    }
+    projSel.appendChild(h("option", { value: "__none__" }, "No project"));
+    projSel.value = settings.defaultProject || "";
 
     const inputEl = Adapter.findInput();
     const draft = Adapter.getInputText(inputEl);
@@ -526,6 +561,12 @@
 
       const badges = document.createElement("div");
       badges.className = "chips";
+      if (item.metadata?.project) {
+        const p = document.createElement("span");
+        p.className = "badge";
+        p.textContent = `#${item.metadata.project}`;
+        badges.appendChild(p);
+      }
       for (const c of item.metadata?.categories || []) {
         const b = document.createElement("span");
         b.className = "badge";
@@ -548,10 +589,11 @@
   async function runContextSearch() {
     const query = $("ctx-query").value.trim();
     const category = $("ctx-category").value;
+    const project = $("ctx-project").value;
     if (!query) return;
     setMutedMessage($("ctx-results"), "Поиск...");
     try {
-      const res = await sendBg({ type: "MEM0_SEARCH", query, category });
+      const res = await sendBg({ type: "MEM0_SEARCH", query, category, project });
       ctxItems = res?.results || [];
       ctxSelectedIds = new Set(ctxItems.slice(0, 5).map((x) => x.id));
       renderContextResults();
@@ -679,8 +721,16 @@
 
   async function openReviewModal() {
     const settings = await sendBg({ type: "MEM0_GET_SETTINGS" });
-    await fetchCategoriesSafe();
+    const [, projs] = await Promise.all([fetchCategoriesSafe(), fetchProjectsSafe()]);
     $("review-infer").checked = Boolean(settings.defaultInfer);
+    $("review-project").value = settings.defaultProject || "";
+    const dl = $("review-projects-list");
+    dl.replaceChildren();
+    for (const p of projs) {
+      const opt = document.createElement("option");
+      opt.value = p.name;
+      dl.appendChild(opt);
+    }
 
     const detected = Adapter.findDetectedFactsOnPage();
     if (detected && detected.items.length > 0) {
@@ -731,10 +781,12 @@
     saveBtn.textContent = "Сохраняю...";
     try {
       const infer = $("review-infer").checked;
+      const project = $("review-project").value.trim();
       const res = await sendBg({
         type: "MEM0_ADD_BATCH",
         items: chosen,
         infer,
+        project,
         source: `browser-${Adapter.detectSite()}`,
       });
       $("review-backdrop").classList.remove("open");

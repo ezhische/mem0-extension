@@ -48,7 +48,7 @@ async function apiRequest(method, path, body = null, query = null) {
   return parsed;
 }
 
-async function addSingleMemory({ text, infer, categories, metadata }) {
+async function addSingleMemory({ text, infer, categories, project, metadata }) {
   const settings = await Mem0Shared.getSettings();
   const mergedMeta = { ...(metadata || {}) };
   if (Array.isArray(categories) && categories.length > 0) {
@@ -59,13 +59,17 @@ async function addSingleMemory({ text, infer, categories, metadata }) {
     user_id: settings.userId,
     infer: Boolean(infer),
   };
+  const cleanProject = String(project || "").trim();
+  if (cleanProject) {
+    payload.project = cleanProject;
+  }
   if (Object.keys(mergedMeta).length > 0) {
     payload.metadata = mergedMeta;
   }
   return apiRequest("POST", "/memories", payload);
 }
 
-async function addMemoriesBatch({ items, infer, source }) {
+async function addMemoriesBatch({ items, infer, source, project }) {
   const saved = [];
   const errors = [];
   for (const item of items) {
@@ -76,6 +80,7 @@ async function addMemoriesBatch({ items, infer, source }) {
         text,
         infer,
         categories: item.categories || [],
+        project: item.project || project,
         metadata: {
           source: source || "browser-chat-extract",
           ...(item.metadata || {}),
@@ -122,6 +127,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     await addSingleMemory({
       text,
       infer: settings.defaultInfer,
+      project: settings.defaultProject,
       metadata: {
         source: "browser-selection",
         page_url: info.pageUrl || tab?.url || "",
@@ -161,6 +167,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       case "MEM0_GET_CATEGORIES": {
         return await apiRequest("GET", "/categories");
       }
+      case "MEM0_GET_PROJECTS": {
+        return await apiRequest("GET", "/projects");
+      }
       case "MEM0_SEARCH": {
         const settings = await Mem0Shared.getSettings();
         const body = {
@@ -171,6 +180,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         if (message.category) {
           body.category = message.category;
         }
+        const cleanProject = String(message.project || "").trim();
+        if (cleanProject) {
+          body.project = cleanProject;
+        }
         return await apiRequest("POST", "/search", body);
       }
       case "MEM0_LIST_MEMORIES": {
@@ -179,6 +192,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           user_id: settings.userId,
           top_k: Number(message.topK || 30),
           category: message.category || undefined,
+          project: String(message.project || "").trim() || undefined,
         });
       }
       case "MEM0_ADD_MEMORY": {
@@ -186,6 +200,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           text: String(message.text || "").trim(),
           infer: message.infer,
           categories: message.categories || [],
+          project: message.project,
           metadata: message.metadata || { source: "browser-popup" },
         });
       }
@@ -194,6 +209,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           items: message.items || [],
           infer: Boolean(message.infer),
           source: message.source || "browser-chat-extract",
+          project: message.project,
         });
       }
       case "MEM0_DELETE_MEMORY": {

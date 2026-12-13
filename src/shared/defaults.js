@@ -7,6 +7,7 @@
     autoSendPrompt: false,
     defaultInfer: false,
     defaultCategory: "",
+    defaultProject: "",
     searchTopK: 8,
     showFloatingBar: true,
     alwaysShowOnGoogle: false,

@@ -15,6 +15,7 @@ function sendBg(message) {
 }
 
 let cachedCategories = [];
+let cachedProjects = [];
 let selectedAddCategories = new Set();
 
 function switchTab(tabName) {
@@ -46,6 +47,38 @@ function populateCategorySelect(selectEl, categories, currentVal, includeUncateg
     selectEl.appendChild(uncat);
   }
   selectEl.value = currentVal || "";
+}
+
+function populateProjectInputs(projects, currentVal) {
+  const selectEl = document.getElementById("search-project");
+  if (selectEl) {
+    selectEl.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = "All projects";
+    selectEl.appendChild(allOpt);
+    for (const proj of projects) {
+      const opt = document.createElement("option");
+      opt.value = proj.name;
+      opt.textContent = typeof proj.count === "number" ? `${proj.name} (${proj.count})` : proj.name;
+      selectEl.appendChild(opt);
+    }
+    const noneOpt = document.createElement("option");
+    noneOpt.value = "__none__";
+    noneOpt.textContent = "No project";
+    selectEl.appendChild(noneOpt);
+    selectEl.value = currentVal || "";
+  }
+
+  const datalist = document.getElementById("projects-datalist");
+  if (datalist) {
+    datalist.innerHTML = "";
+    for (const proj of projects) {
+      const opt = document.createElement("option");
+      opt.value = proj.name;
+      datalist.appendChild(opt);
+    }
+  }
 }
 
 function renderAddCategoryChips(categories) {
@@ -92,6 +125,12 @@ function renderResults(items, container) {
 
     const badges = document.createElement("div");
     badges.className = "badges";
+    if (item.metadata?.project) {
+      const p = document.createElement("span");
+      p.className = "badge";
+      p.textContent = `#${item.metadata.project}`;
+      badges.appendChild(p);
+    }
     const cats = item.metadata?.categories || [];
     for (const c of cats) {
       const b = document.createElement("span");
@@ -149,13 +188,14 @@ function renderResults(items, container) {
 async function runSearch() {
   const query = document.getElementById("search-input").value.trim();
   const category = document.getElementById("search-category").value;
+  const project = document.getElementById("search-project").value;
   const container = document.getElementById("search-results");
   container.innerHTML = '<div class="muted">Loading...</div>';
 
   try {
     const data = query
-      ? await sendBg({ type: "MEM0_SEARCH", query, category })
-      : await sendBg({ type: "MEM0_LIST_MEMORIES", category, topK: 30 });
+      ? await sendBg({ type: "MEM0_SEARCH", query, category, project })
+      : await sendBg({ type: "MEM0_LIST_MEMORIES", category, project, topK: 30 });
     const items = data?.results || [];
     renderResults(items, container);
   } catch (err) {
@@ -176,8 +216,12 @@ async function refreshConnectionAndCategories(settings) {
     return;
   }
   try {
-    const data = await sendBg({ type: "MEM0_GET_CATEGORIES" });
+    const [data, projData] = await Promise.all([
+      sendBg({ type: "MEM0_GET_CATEGORIES" }),
+      sendBg({ type: "MEM0_GET_PROJECTS" }).catch(() => ({ projects: [] })),
+    ]);
     cachedCategories = data?.categories || [];
+    cachedProjects = projData?.projects || [];
     statusLine.textContent = `Connected · ${data?.total_memories ?? 0} memories`;
     statusLine.className = "brand-sub ok";
     populateCategorySelect(
@@ -192,6 +236,7 @@ async function refreshConnectionAndCategories(settings) {
       settings.defaultCategory,
       false,
     );
+    populateProjectInputs(cachedProjects, settings.defaultProject);
     renderAddCategoryChips(cachedCategories);
     await runSearch();
   } catch (err) {
@@ -216,6 +261,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("cfg-bar").checked = Boolean(settings.showFloatingBar);
   document.getElementById("cfg-google-always").checked = Boolean(settings.alwaysShowOnGoogle);
   document.getElementById("add-infer").checked = Boolean(settings.defaultInfer);
+  document.getElementById("add-project").value = settings.defaultProject || "";
+  document.getElementById("cfg-project").value = settings.defaultProject || "";
 
   document.getElementById("toggle-key").addEventListener("click", (e) => {
     const input = document.getElementById("cfg-key");
@@ -233,9 +280,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     void runSearch();
   });
 
+  document.getElementById("search-project").addEventListener("change", () => {
+    void runSearch();
+  });
+
   document.getElementById("add-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = document.getElementById("add-text").value.trim();
+    const project = document.getElementById("add-project").value.trim();
     const infer = document.getElementById("add-infer").checked;
     const status = document.getElementById("add-status");
     if (!text) return;
@@ -247,6 +299,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         type: "MEM0_ADD_MEMORY",
         text,
         infer,
+        project,
         categories: Array.from(selectedAddCategories),
       });
       document.getElementById("add-text").value = "";
@@ -269,6 +322,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         userId: document.getElementById("cfg-user").value.trim(),
         searchTopK: Number(document.getElementById("cfg-topk").value) || 8,
         defaultCategory: document.getElementById("cfg-category").value,
+        defaultProject: document.getElementById("cfg-project").value.trim(),
         autoSendPrompt: document.getElementById("cfg-autosend").checked,
         defaultInfer: document.getElementById("cfg-infer").checked,
         showFloatingBar: document.getElementById("cfg-bar").checked,
@@ -284,6 +338,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const next = await persistSettingsFromForm();
       document.getElementById("user-pill").textContent = next.userId;
       document.getElementById("add-infer").checked = Boolean(next.defaultInfer);
+      document.getElementById("add-project").value = next.defaultProject || "";
       status.textContent = "Settings saved.";
       status.className = "muted ok";
       await refreshConnectionAndCategories(next);

@@ -28,12 +28,19 @@
     <main class="main">
       <!-- SEARCH TAB -->
       <section id="tab-search" class="tab-panel active">
-        <form id="search-form" class="search-row">
-          <input id="search-input" type="text" placeholder="Search memories (empty = recent)..." />
-          <select id="search-category">
-            <option value="">All categories</option>
-          </select>
-          <button type="submit" class="btn primary">Go</button>
+        <form id="search-form" class="search-stack">
+          <div class="search-row">
+            <input id="search-input" type="text" placeholder="Search memories (empty = recent)..." />
+            <button type="submit" class="btn primary">Go</button>
+          </div>
+          <div class="search-filters">
+            <select id="search-category">
+              <option value="">All categories</option>
+            </select>
+            <select id="search-project">
+              <option value="">All projects</option>
+            </select>
+          </div>
         </form>
         <div id="search-results" class="results-list"></div>
       </section>
@@ -44,6 +51,10 @@
           <label class="field">
             <span>Memory / Note</span>
             <textarea id="add-text" rows="4" placeholder="Write a standalone durable fact or note..." required></textarea>
+          </label>
+          <label class="field">
+            <span>Project (optional)</span>
+            <input id="add-project" list="projects-datalist" type="text" placeholder="e.g. mem0-selfhosted" />
           </label>
           <div class="field">
             <span>Categories (optional; auto-tagged if empty)</span>
@@ -84,12 +95,19 @@
               <input id="cfg-topk" type="number" min="1" max="30" />
             </label>
           </div>
-          <label class="field">
-            <span>Default Search Category</span>
-            <select id="cfg-category">
-              <option value="">All categories</option>
-            </select>
-          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Default Search Category</span>
+              <select id="cfg-category">
+                <option value="">All categories</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default Project</span>
+              <input id="cfg-project" list="projects-datalist" type="text" placeholder="All / none" />
+            </label>
+          </div>
+          <datalist id="projects-datalist"></datalist>
           <label class="checkbox-row">
             <input id="cfg-autosend" type="checkbox" />
             <span>Auto-send fact-extraction prompt in chats (unsafe off by default)</span>

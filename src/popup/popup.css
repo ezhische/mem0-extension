@@ -128,10 +128,16 @@ body {
   gap: 10px;
 }
 
+.search-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .search-row {
   display: flex;
   gap: 6px;
-  margin-bottom: 10px;
 }
 
 .search-row input {
@@ -139,8 +145,14 @@ body {
   min-width: 0;
 }
 
-.search-row select {
-  width: 115px;
+.search-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.search-filters select {
+  flex: 1;
+  min-width: 0;
 }
 
 input, select, textarea {
