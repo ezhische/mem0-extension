@@ -293,7 +293,38 @@
     return candidates;
   }
 
-  const PLACEHOLDER_FACTS = new Set(["самодостаточный факт", "<fact>", "..."]);
+  const PLACEHOLDER_FACTS = new Set([
+    "самодостаточный факт",
+    "краткий самодостаточный факт",
+    "<fact>",
+    "...",
+  ]);
+  const IGNORED_CATEGORY_LABELS = new Set(["none", "нет", "без категории", "категория 1", "категория 2"]);
+
+  function parseCategoryTagList(raw) {
+    if (!raw) return [];
+    return String(raw)
+      .split(",")
+      .map((c) => c.trim())
+      .filter((c) => c && !IGNORED_CATEGORY_LABELS.has(c.toLowerCase()));
+  }
+
+  function parseMem0PlainLines(text) {
+    if (!text || !text.includes("MEM0")) return [];
+    const results = [];
+    const lineRe = /^(?:[-*•]\s*|\d+[.)]\s*)?\*{0,2}MEM0\*{0,2}\s*:\s*(?:\[([^\]]*)\]\s*)?(.+)$/i;
+    for (const rawLine of text.split("\n")) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const match = lineRe.exec(line);
+      if (!match) continue;
+      const fact = match[2].trim();
+      if (!fact || PLACEHOLDER_FACTS.has(fact.toLowerCase())) continue;
+      const categories = parseCategoryTagList(match[1]);
+      results.push({ fact, categories });
+    }
+    return results;
+  }
 
   function normalizeFactEntry(entry) {
     if (typeof entry === "string") {
@@ -360,10 +391,14 @@
     let found = null;
     for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2); i--) {
       const raw = msgs[i].textContent || "";
-      if (!raw.includes("mem0_facts")) continue;
-      const items = parseMem0FactsJson(raw);
-      if (items.length > 0) {
-        found = { items, rawText: raw.trim(), fromMarker: true };
+      const hasPlain = raw.includes("MEM0:");
+      const hasJson = raw.includes("mem0_facts");
+      if (!hasPlain && !hasJson) continue;
+
+      const items = hasPlain ? parseMem0PlainLines(raw) : [];
+      const finalItems = items.length > 0 ? items : (hasJson ? parseMem0FactsJson(raw) : []);
+      if (finalItems.length > 0) {
+        found = { items: finalItems, rawText: raw.trim(), fromMarker: true };
         break;
       }
     }
@@ -382,6 +417,7 @@
     getInputText,
     setInputText,
     getLatestAssistantText,
+    parseMem0PlainLines,
     parseMem0FactsJson,
     parseBulletsFallback,
     findDetectedFactsOnPage,

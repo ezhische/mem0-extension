@@ -613,13 +613,13 @@
     const detected = Adapter.findDetectedFactsOnPage();
     if (detected && detected.items.length > 0) {
       reviewItems = detected.items.map((it) => ({ ...it, selected: true }));
-      $("review-hint").textContent = `Распознано фактов из блока mem0_facts: ${reviewItems.length}`;
+      $("review-hint").textContent = `Распознано фактов: ${reviewItems.length}`;
     } else {
       const latestText = Adapter.getLatestAssistantText();
       const bullets = Adapter.parseBulletsFallback(latestText);
       if (bullets.length > 0) {
         reviewItems = bullets.map((it) => ({ ...it, selected: true }));
-        $("review-hint").textContent = `JSON-блок mem0_facts не найден — извлечено пунктов из последнего ответа: ${reviewItems.length}`;
+        $("review-hint").textContent = `Строки MEM0: не найдены — извлечено пунктов из последнего ответа: ${reviewItems.length}`;
       } else if (latestText) {
         reviewItems = [{ fact: latestText.slice(0, 1000), categories: [], selected: true }];
         $("review-hint").textContent = "Блок фактов не распознан — подставлен текст последнего ответа (отредактируйте при необходимости).";
