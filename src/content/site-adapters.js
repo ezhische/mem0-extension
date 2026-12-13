@@ -120,6 +120,36 @@
     ],
   };
 
+  const STOP_SELECTORS = {
+    chatgpt: [
+      'button[data-testid="stop-button"]',
+      'button[aria-label*="Stop generating"]',
+      'button[aria-label*="Stop streaming"]',
+      'button[aria-label*="Остановить"]',
+    ],
+    gemini: [
+      'button[aria-label*="Stop response"]',
+      'button[aria-label*="Stop"]',
+    ],
+    qwen: [
+      'button[aria-label*="Stop"]',
+      'button[class*="stop"]',
+    ],
+    deepseek: [
+      'div[role="button"][aria-label*="Stop"]',
+      'button[aria-label*="Stop"]',
+    ],
+    generic: [
+      'button[data-testid="stop-button"]',
+      'button[aria-label*="Stop"]',
+    ],
+  };
+
+  function isGenerating() {
+    const site = detectSite();
+    return Boolean(firstVisible(STOP_SELECTORS[site] || STOP_SELECTORS.generic));
+  }
+
   function findInput() {
     const site = detectSite();
     return firstVisible(INPUT_SELECTORS[site] || INPUT_SELECTORS.generic);
@@ -164,8 +194,7 @@
       selection.addRange(range);
 
       const inserted = document.execCommand("insertText", false, text);
-      if (inserted && (el.innerText || "").trim().length > 0) {
-        el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      if (inserted && (el.textContent || "").trim().length > 0) {
         return true;
       }
     } catch {
@@ -188,11 +217,19 @@
     return true;
   }
 
+  function isInsideUserMessage(el) {
+    return Boolean(
+      el.closest('[data-message-author-role="user"], user-query, [data-role="user"]'),
+    );
+  }
+
   function getAssistantMessages() {
     const site = detectSite();
     const selectors = ASSISTANT_SELECTORS[site] || ASSISTANT_SELECTORS.generic;
     for (const sel of selectors) {
-      const list = Array.from(document.querySelectorAll(sel)).filter((el) => (el.innerText || "").trim().length > 0);
+      const list = Array.from(document.querySelectorAll(sel)).filter(
+        (el) => !isInsideUserMessage(el) && (el.textContent || "").trim().length > 0,
+      );
       if (list.length > 0) return list;
     }
     return [];
@@ -201,7 +238,8 @@
   function getLatestAssistantText() {
     const msgs = getAssistantMessages();
     if (msgs.length === 0) return "";
-    return (msgs[msgs.length - 1].innerText || "").trim();
+    const last = msgs[msgs.length - 1];
+    return (last.innerText || last.textContent || "").trim();
   }
 
   function extractJsonCandidates(text) {
@@ -256,14 +294,16 @@
     return candidates;
   }
 
+  const PLACEHOLDER_FACTS = new Set(["самодостаточный факт", "<fact>", "..."]);
+
   function normalizeFactEntry(entry) {
     if (typeof entry === "string") {
       const fact = entry.trim();
-      return fact ? { fact, categories: [] } : null;
+      return fact && !PLACEHOLDER_FACTS.has(fact.toLowerCase()) ? { fact, categories: [] } : null;
     }
     if (entry && typeof entry === "object") {
       const fact = String(entry.fact || entry.text || entry.memory || "").trim();
-      if (!fact) return null;
+      if (!fact || PLACEHOLDER_FACTS.has(fact.toLowerCase())) return null;
       const rawCats = Array.isArray(entry.categories) ? entry.categories : [];
       const categories = rawCats.map((c) => String(c || "").trim()).filter(Boolean);
       return { fact, categories };
@@ -307,17 +347,7 @@
   function findDetectedFactsOnPage() {
     const msgs = getAssistantMessages();
     for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 3); i--) {
-      const text = (msgs[i].innerText || "").trim();
-      const items = parseMem0FactsJson(text);
-      if (items.length > 0) {
-        return { items, rawText: text, fromMarker: true };
-      }
-    }
-
-    // Also scan recent <pre><code> blocks (some UIs separate code blocks)
-    const codeBlocks = Array.from(document.querySelectorAll("pre code, pre"));
-    for (let i = codeBlocks.length - 1; i >= Math.max(0, codeBlocks.length - 6); i--) {
-      const text = (codeBlocks[i].innerText || "").trim();
+      const text = (msgs[i].textContent || "").trim();
       const items = parseMem0FactsJson(text);
       if (items.length > 0) {
         return { items, rawText: text, fromMarker: true };
@@ -328,6 +358,7 @@
 
   root.Mem0SiteAdapter = {
     detectSite,
+    isGenerating,
     findInput,
     findSendButton,
     getInputText,

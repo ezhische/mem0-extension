@@ -83,13 +83,8 @@
     .pill-btn.accent:hover { background: #6d28d9; }
     .pill-btn.highlight {
       background: #059669;
-      border-color: #059669;
+      border-color: #10b981;
       color: #fff;
-      animation: pulse 1.8s infinite;
-    }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
-      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
     }
     .backdrop {
       position: fixed;
@@ -693,20 +688,28 @@
   function scheduleFactsScan() {
     clearTimeout(scanTimer);
     scanTimer = setTimeout(() => {
+      if (Adapter.isGenerating && Adapter.isGenerating()) {
+        scheduleFactsScan();
+        return;
+      }
       const detected = Adapter.findDetectedFactsOnPage();
       const btn = $("btn-review");
       if (detected && detected.items.length > 0) {
         const sig = JSON.stringify(detected.items.map((i) => i.fact));
-        btn.textContent = `Сохранить (${detected.items.length})`;
+        if (btn.textContent !== `Сохранить (${detected.items.length})`) {
+          btn.textContent = `Сохранить (${detected.items.length})`;
+        }
         if (sig !== lastDetectedSignature) {
           lastDetectedSignature = sig;
           btn.classList.add("highlight");
         }
       } else {
         btn.classList.remove("highlight");
-        btn.textContent = "Из ответа";
+        if (btn.textContent !== "Из ответа") {
+          btn.textContent = "Из ответа";
+        }
       }
-    }, 500);
+    }, 600);
   }
 
   const observer = new MutationObserver(() => scheduleFactsScan());
