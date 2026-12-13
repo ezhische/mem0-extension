@@ -35,11 +35,10 @@
       gap: 6px;
       padding: 6px 8px;
       border-radius: 999px;
-      background: rgba(17, 19, 24, 0.92);
+      background: rgba(17, 19, 24, 0.96);
       color: #f9fafb;
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-      backdrop-filter: blur(8px);
       font-size: 12px;
       user-select: none;
     }
@@ -683,37 +682,64 @@
     }
   });
 
-  // --- Watch DOM for mem0_facts JSON in assistant responses ---
+  // --- Watch DOM for mem0_facts JSON in assistant responses (throttled, zero polling loop) ---
   let scanTimer = null;
-  function scheduleFactsScan() {
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => {
-      if (Adapter.isGenerating && Adapter.isGenerating()) {
-        scheduleFactsScan();
-        return;
+  let pendingScan = false;
+
+  function runFactsScan() {
+    if (document.hidden) return;
+    if (Adapter.isGenerating && Adapter.isGenerating()) {
+      pendingScan = true;
+      return;
+    }
+    const detected = Adapter.findDetectedFactsOnPage();
+    const btn = $("btn-review");
+    if (detected && detected.items.length > 0) {
+      const sig = JSON.stringify(detected.items.map((i) => i.fact));
+      if (btn.textContent !== `Сохранить (${detected.items.length})`) {
+        btn.textContent = `Сохранить (${detected.items.length})`;
       }
-      const detected = Adapter.findDetectedFactsOnPage();
-      const btn = $("btn-review");
-      if (detected && detected.items.length > 0) {
-        const sig = JSON.stringify(detected.items.map((i) => i.fact));
-        if (btn.textContent !== `Сохранить (${detected.items.length})`) {
-          btn.textContent = `Сохранить (${detected.items.length})`;
-        }
-        if (sig !== lastDetectedSignature) {
-          lastDetectedSignature = sig;
-          btn.classList.add("highlight");
-        }
-      } else {
-        btn.classList.remove("highlight");
-        if (btn.textContent !== "Из ответа") {
-          btn.textContent = "Из ответа";
-        }
+      if (sig !== lastDetectedSignature) {
+        lastDetectedSignature = sig;
+        btn.classList.add("highlight");
       }
-    }, 600);
+    } else {
+      btn.classList.remove("highlight");
+      if (btn.textContent !== "Из ответа") {
+        btn.textContent = "Из ответа";
+      }
+    }
   }
 
-  const observer = new MutationObserver(() => scheduleFactsScan());
+  function scheduleFactsScan() {
+    if (document.hidden) return;
+    if (scanTimer !== null) {
+      pendingScan = true;
+      return;
+    }
+    pendingScan = false;
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      runFactsScan();
+      if (pendingScan && !(Adapter.isGenerating && Adapter.isGenerating())) {
+        pendingScan = false;
+        scheduleFactsScan();
+      }
+    }, 1200);
+  }
+
+  const observer = new MutationObserver(() => {
+    if (!document.hidden && scanTimer === null) {
+      scheduleFactsScan();
+    } else if (!document.hidden) {
+      pendingScan = true;
+    }
+  });
   observer.observe(document.body, { childList: true, subtree: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) scheduleFactsScan();
+  });
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.type === "MEM0_SHOW_TOAST") {

@@ -121,33 +121,20 @@
   };
 
   const STOP_SELECTORS = {
-    chatgpt: [
-      'button[data-testid="stop-button"]',
-      'button[aria-label*="Stop generating"]',
-      'button[aria-label*="Stop streaming"]',
-      'button[aria-label*="Остановить"]',
-    ],
-    gemini: [
-      'button[aria-label*="Stop response"]',
-      'button[aria-label*="Stop"]',
-    ],
-    qwen: [
-      'button[aria-label*="Stop"]',
-      'button[class*="stop"]',
-    ],
-    deepseek: [
-      'div[role="button"][aria-label*="Stop"]',
-      'button[aria-label*="Stop"]',
-    ],
-    generic: [
-      'button[data-testid="stop-button"]',
-      'button[aria-label*="Stop"]',
-    ],
+    chatgpt: ['button[data-testid="stop-button"]'],
+    gemini: ['button[aria-label="Stop response"]'],
+    qwen: ['button[class*="stop"]:not([disabled])'],
+    deepseek: ['div[role="button"][aria-label*="Stop"]:not([aria-disabled="true"])'],
+    generic: ['button[data-testid="stop-button"]'],
   };
 
   function isGenerating() {
     const site = detectSite();
-    return Boolean(firstVisible(STOP_SELECTORS[site] || STOP_SELECTORS.generic));
+    const selectors = STOP_SELECTORS[site] || STOP_SELECTORS.generic;
+    for (const sel of selectors) {
+      if (document.querySelector(sel)) return true;
+    }
+    return false;
   }
 
   function findInput() {
@@ -227,9 +214,12 @@
     const site = detectSite();
     const selectors = ASSISTANT_SELECTORS[site] || ASSISTANT_SELECTORS.generic;
     for (const sel of selectors) {
-      const list = Array.from(document.querySelectorAll(sel)).filter(
-        (el) => !isInsideUserMessage(el) && (el.textContent || "").trim().length > 0,
-      );
+      const nodes = document.querySelectorAll(sel);
+      if (nodes.length === 0) continue;
+      const list = [];
+      for (let i = 0; i < nodes.length; i++) {
+        if (!isInsideUserMessage(nodes[i])) list.push(nodes[i]);
+      }
       if (list.length > 0) return list;
     }
     return [];
@@ -237,23 +227,18 @@
 
   function getLatestAssistantText() {
     const msgs = getAssistantMessages();
-    if (msgs.length === 0) return "";
-    const last = msgs[msgs.length - 1];
-    return (last.innerText || last.textContent || "").trim();
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      const txt = (msgs[i].innerText || msgs[i].textContent || "").trim();
+      if (txt.length > 0) return txt;
+    }
+    return "";
   }
 
   function extractJsonCandidates(text) {
     const candidates = [];
-    if (!text) return candidates;
+    if (!text || !text.includes("mem0_facts")) return candidates;
 
-    // 1. Fenced code blocks ```json ... ``` or ``` ... ```
-    const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
-    let match;
-    while ((match = fenceRe.exec(text)) !== null) {
-      if (match[1]) candidates.push(match[1].trim());
-    }
-
-    // 2. Balanced { ... } blocks mentioning mem0_facts
+    // 1. Balanced { ... } blocks mentioning mem0_facts (linear scan, no regex backtracking)
     const markerIdx = text.lastIndexOf('"mem0_facts"');
     if (markerIdx !== -1) {
       const openIdx = text.lastIndexOf("{", markerIdx);
@@ -287,6 +272,20 @@
           }
         }
       }
+    }
+
+    // 2. Linear fenced code block scan around ``` ... ```
+    let pos = 0;
+    while (pos < text.length) {
+      const start = text.indexOf("```", pos);
+      if (start === -1) break;
+      const lineEnd = text.indexOf("\n", start + 3);
+      if (lineEnd === -1) break;
+      const end = text.indexOf("```", lineEnd + 1);
+      if (end === -1) break;
+      const block = text.slice(lineEnd + 1, end).trim();
+      if (block.includes("mem0_facts")) candidates.push(block);
+      pos = end + 3;
     }
 
     // 3. Raw trimmed text
@@ -344,16 +343,35 @@
     return results;
   }
 
+  let lastCheckedNode = null;
+  let lastCheckedLen = -1;
+  let lastCheckedResult = null;
+
   function findDetectedFactsOnPage() {
     const msgs = getAssistantMessages();
-    for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 3); i--) {
-      const text = (msgs[i].textContent || "").trim();
-      const items = parseMem0FactsJson(text);
+    if (msgs.length === 0) return null;
+
+    const latest = msgs[msgs.length - 1];
+    const latestText = latest.textContent || "";
+    if (latest === lastCheckedNode && latestText.length === lastCheckedLen) {
+      return lastCheckedResult;
+    }
+
+    let found = null;
+    for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2); i--) {
+      const raw = msgs[i].textContent || "";
+      if (!raw.includes("mem0_facts")) continue;
+      const items = parseMem0FactsJson(raw);
       if (items.length > 0) {
-        return { items, rawText: text, fromMarker: true };
+        found = { items, rawText: raw.trim(), fromMarker: true };
+        break;
       }
     }
-    return null;
+
+    lastCheckedNode = latest;
+    lastCheckedLen = latestText.length;
+    lastCheckedResult = found;
+    return found;
   }
 
   root.Mem0SiteAdapter = {
