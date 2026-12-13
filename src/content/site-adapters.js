@@ -1,5 +1,22 @@
 /* Site-specific DOM adapters for ChatGPT, Gemini, Qwen, and DeepSeek. */
 (function (root) {
+  function isGoogleHost() {
+    const host = window.location.hostname.toLowerCase();
+    return host === "google.com" || host.endsWith(".google.com") || host === "google.ru" || host.endsWith(".google.ru");
+  }
+
+  function isGoogleAiModeActive() {
+    if (!isGoogleHost()) return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("udm") === "50") return true;
+    if (window.location.pathname.startsWith("/aimode")) return true;
+    return Boolean(
+      document.querySelector(
+        'textarea.FGQVEf, div[data-sge-input] textarea, [data-aim-turn], textarea[aria-label*="Ask follow-up"], textarea[aria-label*="Спросите"], textarea[aria-label*="Задайте"]',
+      ),
+    );
+  }
+
   function detectSite() {
     const host = window.location.hostname.toLowerCase();
     if (host.includes("chatgpt.com") || host.includes("chat.openai.com")) {
@@ -14,7 +31,15 @@
     if (host.includes("deepseek.com")) {
       return "deepseek";
     }
+    if (isGoogleHost()) {
+      return "google-ai";
+    }
     return "generic";
+  }
+
+  function isSupportedPageActive() {
+    if (isGoogleHost()) return isGoogleAiModeActive();
+    return true;
   }
 
   function isVisible(el) {
@@ -60,6 +85,17 @@
       'div[contenteditable="true"][role="textbox"]',
       "textarea",
     ],
+    "google-ai": [
+      "textarea.FGQVEf",
+      'textarea[aria-label*="Ask follow-up"]',
+      'textarea[aria-label*="Ask anything"]',
+      'textarea[aria-label*="Спросите"]',
+      'textarea[aria-label*="Задайте"]',
+      "div[data-sge-input] textarea",
+      '[role="main"] textarea',
+      'textarea[name="q"]',
+      'input[name="q"]',
+    ],
     generic: [
       'div[contenteditable="true"][role="textbox"]',
       "textarea",
@@ -88,6 +124,12 @@
       'button[aria-label*="Send"]',
       'button[type="submit"]',
     ],
+    "google-ai": [
+      'button[aria-label*="Submit"]',
+      'button[aria-label*="Send"]',
+      'button[aria-label*="Отправить"]',
+      'button[type="submit"]',
+    ],
     generic: [
       'button[type="submit"]',
       'button[aria-label*="Send"]',
@@ -114,6 +156,14 @@
       ".ds-markdown",
       '[class*="assistant"]',
     ],
+    "google-ai": [
+      '[data-aim-turn]:not([data-aim-turn-role="user"])',
+      "[data-tr-id]",
+      '[role="main"] [data-md]',
+      '#rcnt [data-md]',
+      '[role="main"]',
+      "#rcnt",
+    ],
     generic: [
       '[data-message-author-role="assistant"]',
       ".markdown",
@@ -125,6 +175,7 @@
     gemini: ['button[aria-label="Stop response"]'],
     qwen: ['button[class*="stop"]:not([disabled])'],
     deepseek: ['div[role="button"][aria-label*="Stop"]:not([aria-disabled="true"])'],
+    "google-ai": ['button[aria-label*="Stop"]'],
     generic: ['button[data-testid="stop-button"]'],
   };
 
@@ -139,7 +190,26 @@
 
   function findInput() {
     const site = detectSite();
-    return firstVisible(INPUT_SELECTORS[site] || INPUT_SELECTORS.generic);
+    const selectors = INPUT_SELECTORS[site] || INPUT_SELECTORS.generic;
+    if (site === "google-ai") {
+      // On Google AI Mode, prefer the lowest visible follow-up input (avoid top SERP search bar).
+      let best = null;
+      let bestTop = -1;
+      for (const sel of selectors) {
+        const nodes = document.querySelectorAll(sel);
+        for (const el of nodes) {
+          if (!isVisible(el)) continue;
+          const top = el.getBoundingClientRect().top;
+          if (top >= bestTop) {
+            bestTop = top;
+            best = el;
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
+    return firstVisible(selectors);
   }
 
   function findSendButton() {
@@ -206,7 +276,7 @@
 
   function isInsideUserMessage(el) {
     return Boolean(
-      el.closest('[data-message-author-role="user"], user-query, [data-role="user"]'),
+      el.closest('[data-message-author-role="user"], user-query, [data-role="user"], [data-aim-turn-role="user"], form'),
     );
   }
 
@@ -411,6 +481,7 @@
 
   root.Mem0SiteAdapter = {
     detectSite,
+    isSupportedPageActive,
     isGenerating,
     findInput,
     findSendButton,

@@ -346,7 +346,8 @@
   async function refreshBarVisibility() {
     try {
       const settings = await sendBg({ type: "MEM0_GET_SETTINGS" });
-      $("bar").classList.toggle("hidden", settings.showFloatingBar === false);
+      const active = Adapter.isSupportedPageActive ? Adapter.isSupportedPageActive() : true;
+      $("bar").classList.toggle("hidden", settings.showFloatingBar === false || !active);
       return settings;
     } catch {
       return null;
@@ -710,6 +711,21 @@
   chrome.storage.onChanged.addListener(() => {
     void refreshBarVisibility();
   });
+
+  if (Adapter.detectSite() === "google-ai") {
+    window.addEventListener("popstate", () => void refreshBarVisibility());
+    window.addEventListener("hashchange", () => void refreshBarVisibility());
+    // Detect SPA transitions between normal Google Search and AI Mode (udm=50).
+    let lastHref = window.location.href;
+    document.addEventListener("click", () => {
+      setTimeout(() => {
+        if (window.location.href !== lastHref) {
+          lastHref = window.location.href;
+          void refreshBarVisibility();
+        }
+      }, 300);
+    });
+  }
 
   void refreshBarVisibility();
 })();

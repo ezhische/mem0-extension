@@ -4,6 +4,7 @@ Chrome / Chromium (Manifest V3) extension for using your self-hosted [Mem0](http
 
 - **ChatGPT** (`chatgpt.com`, `chat.openai.com`)
 - **Google Gemini** (`gemini.google.com`)
+- **Google Search AI Mode** (`google.com/search` / `google.ru/search` with `udm=50` or `/aimode`)
 - **Qwen Chat** (`chat.qwen.ai`)
 - **DeepSeek Chat** (`chat.deepseek.com`)
 

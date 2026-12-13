@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Mem0 Self-Hosted Assistant",
-  "version": "0.1.4",
-  "description": "Pull context and extract durable facts into your self-hosted Mem0 memory server from ChatGPT, Gemini, Qwen, and DeepSeek.",
+  "version": "0.1.5",
+  "description": "Pull context and extract durable facts into your self-hosted Mem0 memory server from ChatGPT, Gemini, Qwen, DeepSeek, and Google AI Mode.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -36,7 +36,11 @@
         "https://chat.openai.com/*",
         "https://gemini.google.com/*",
         "https://chat.qwen.ai/*",
-        "https://chat.deepseek.com/*"
+        "https://chat.deepseek.com/*",
+        "https://www.google.com/search*",
+        "https://www.google.com/aimode*",
+        "https://www.google.ru/search*",
+        "https://www.google.ru/aimode*"
       ],
       "js": [
         "src/shared/defaults.js",
