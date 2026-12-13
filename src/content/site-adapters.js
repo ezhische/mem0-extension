@@ -191,6 +191,7 @@
       '[class*="assistant"]',
     ],
     "google-ai": [
+      'div[data-subtree="aimc"]',
       '[data-aim-turn]:not([data-aim-turn-role="user"])',
       "[data-tr-id]",
       '[role="main"] [data-md]',
@@ -331,10 +332,39 @@
     return [];
   }
 
+  function stripMetaPromptFromText(text) {
+    if (!text) return "";
+    const catHeader = "Доступные категории:";
+    const catIdx = text.lastIndexOf(catHeader);
+    if (catIdx !== -1) {
+      const afterHeader = text.slice(catIdx + catHeader.length);
+      const lines = afterHeader.split("\n");
+      let i = 0;
+      // Skip blank lines and the `- Category: description` lines belonging to our prompt.
+      while (i < lines.length) {
+        const trimmed = lines[i].trim();
+        const isMem0Bullet = /^[-*•]\s+\*{0,2}\[?MEM0\]?\*{0,2}(?::|\s+\[)/i.test(trimmed);
+        if (trimmed === "" || (trimmed.startsWith("- ") && !isMem0Bullet)) {
+          i++;
+        } else {
+          break;
+        }
+      }
+      return lines.slice(i).join("\n").trim();
+    }
+
+    const marker = "MEM0: [Категория 1, Категория 2] Краткий самодостаточный факт";
+    const markerIdx = text.lastIndexOf(marker);
+    if (markerIdx !== -1) {
+      return text.slice(markerIdx + marker.length).trim();
+    }
+    return text.trim();
+  }
+
   function getLatestAssistantText() {
     const msgs = getAssistantMessages();
     for (let i = msgs.length - 1; i >= 0; i--) {
-      const txt = (msgs[i].innerText || msgs[i].textContent || "").trim();
+      const txt = stripMetaPromptFromText(msgs[i].innerText || msgs[i].textContent || "");
       if (txt.length > 0) return txt;
     }
     return "";
@@ -415,18 +445,46 @@
       .filter((c) => c && !IGNORED_CATEGORY_LABELS.has(c.toLowerCase()));
   }
 
+  const PROMPT_LINE_PREFIXES = [
+    "выпиши из нашего текущего диалога",
+    "правила:",
+    "оставляй только устойчивые факты",
+    "игнорируй разовые вопросы",
+    "каждый факт пиши одной самодостаточной",
+    "не используй блоки кода и json",
+    "доступные категории:",
+  ];
+
+  function isPromptBoilerplate(text) {
+    const lower = text.trim().toLowerCase();
+    if (!lower) return true;
+    if (PLACEHOLDER_FACTS.has(lower)) return true;
+    return PROMPT_LINE_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  }
+
   function parseMem0PlainLines(text) {
-    if (!text || !text.includes("MEM0")) return [];
+    const cleanText = stripMetaPromptFromText(text);
+    if (!cleanText || !cleanText.toUpperCase().includes("MEM0")) return [];
     const results = [];
-    const lineRe = /^(?:[-*•]\s*|\d+[.)]\s*)?\*{0,2}MEM0\*{0,2}\s*:\s*(?:\[([^\]]*)\]\s*)?(.+)$/i;
-    for (const rawLine of text.split("\n")) {
-      const line = rawLine.trim();
+    const mem0LineRe =
+      /^(?:[-*•]\s*|\d+[.)]\s*)?(?:\*{0,2}MEM0\*{0,2}\s*:\*{0,2}\s*(?:\[([^\]]*)\]\s*)?|\[MEM0\]\s*(?:\[([^\]]*)\]\s*:?\s*)?|\*{0,2}MEM0\*{0,2}\s+\[([^\]]+)\]\s*:?\s*)(.*)$/i;
+    const lines = cleanText.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
       if (!line) continue;
-      const match = lineRe.exec(line);
+      const match = mem0LineRe.exec(line);
       if (!match) continue;
-      const fact = match[2].trim();
-      if (!fact || PLACEHOLDER_FACTS.has(fact.toLowerCase())) continue;
-      const categories = parseCategoryTagList(match[1]);
+      const rawCats = match[1] ?? match[2] ?? match[3] ?? "";
+      let fact = (match[4] || "").trim();
+      if (!fact && i + 1 < lines.length) {
+        const nextLine = lines[i + 1].trim();
+        if (nextLine && !mem0LineRe.test(nextLine)) {
+          fact = nextLine;
+          i++;
+        }
+      }
+      if (!fact || isPromptBoilerplate(fact)) continue;
+      const categories = parseCategoryTagList(rawCats);
       results.push({ fact, categories });
     }
     return results;
@@ -464,15 +522,16 @@
   }
 
   function parseBulletsFallback(text) {
-    if (!text) return [];
-    const lines = text.split("\n");
+    const cleanText = stripMetaPromptFromText(text);
+    if (!cleanText) return [];
+    const lines = cleanText.split("\n");
     const results = [];
     for (const rawLine of lines) {
       const line = rawLine.trim();
       const bulletMatch = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
       if (bulletMatch) {
         const cleaned = bulletMatch[1].replace(/^\*\*|\*\*$/g, "").trim();
-        if (cleaned.length >= 12) {
+        if (cleaned.length >= 16 && !cleaned.endsWith(":") && !isPromptBoilerplate(cleaned)) {
           results.push({ fact: cleaned, categories: [] });
         }
       }
@@ -496,15 +555,15 @@
 
     let found = null;
     for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 2); i--) {
-      const raw = msgs[i].textContent || "";
-      const hasPlain = raw.includes("MEM0:");
+      const raw = stripMetaPromptFromText(msgs[i].innerText || msgs[i].textContent || "");
+      const hasPlain = raw.toUpperCase().includes("MEM0");
       const hasJson = raw.includes("mem0_facts");
       if (!hasPlain && !hasJson) continue;
 
       const items = hasPlain ? parseMem0PlainLines(raw) : [];
       const finalItems = items.length > 0 ? items : (hasJson ? parseMem0FactsJson(raw) : []);
       if (finalItems.length > 0) {
-        found = { items: finalItems, rawText: raw.trim(), fromMarker: true };
+        found = { items: finalItems, rawText: raw, fromMarker: true };
         break;
       }
     }
